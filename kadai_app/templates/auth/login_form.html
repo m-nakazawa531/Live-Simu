@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  /* =========================================================
+     画面全体の背景エリア（コンサートアリーナ画像を中央配置）
+     ========================================================= */
+  .neon-login-wrapper {
+    /* 画面の高さに合わせて中央揃えするための枠 */
+    min-height: 100vh;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+
+    /* 背景画像：上に暗いグラデーションを重ねて文字を読みやすくし、下に会場画像を敷く */
+    background:
+      linear-gradient(rgba(7, 11, 26, 0.65), rgba(7, 11, 26, 0.65)),
+      url("{{ url_for('static', filename='images/素材.png') }}") no-repeat center center;
+    background-size: cover; /* 画面いっぱいに引き伸ばし */
+    border-radius: 0;
+    box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.8); /* 外周をほんのり暗く引き締め */
+  }
+
+  /* =========================================================
+     中央のログインカード本体
+     ========================================================= */
+  .neon-card {
+    width: 100%;
+    max-width: 420px; /* カードの最大横幅 */
+    background: rgba(12, 18, 40, 0.82); /* 半透明の濃紺 */
+    border: 2px solid rgba(56, 189, 248, 0.85); /* ネオンブルーの枠線 */
+    border-radius: 24px;
+    padding: 2.5rem 2.2rem;
+
+    /* 外側 */
+    box-shadow:
+      0 0 25px rgba(0, 195, 255, 0.45),
+      0 0 45px rgba(255, 62, 165, 0.35),
+      inset 0 0 20px rgba(0, 195, 255, 0.15);
+    color: #f0f9ff;
+
+    /* カードの後ろの背景をすりガラスのようにぼかす */
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* カードの角に置くキラキラ */
+  .neon-card::before, .neon-card::after {
+    content: '✦';
+    position: absolute;
+    font-size: 0.9rem;
+    color: #ff3ea5;
+    text-shadow: 0 0 8px #ff3ea5;
+    opacity: 0.8;
+    pointer-events: none;
+  }
+  .neon-card::before { top: 1.5rem; right: 2rem; } /* 右上の星 */
+  .neon-card::after { bottom: 6.5rem; left: 1.8rem; color: #38bdf8; text-shadow: 0 0 8px #38bdf8; } /* 左下の星 */
+
+  /* 上部の小さな表示 */
+  .neon-badge {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.15);
+    border: 1.5px solid rgba(56, 189, 248, 0.85);
+    border-radius: 999px;
+    padding: 0.25rem 0.95rem;
+    margin-bottom: 0.85rem;
+    box-shadow: 0 0 15px rgba(56, 189, 248, 0.45);
+    text-align: center;
+  }
+
+  /* 「ログイン」の見出し文字 */
+  .neon-title {
+    font-size: 1.9rem;
+    font-weight: 800;
+    margin-bottom: 1.6rem;
+    color: #ffffff;
+    text-shadow:
+      0 0 8px rgba(255, 62, 165, 0.95),
+      0 0 24px rgba(0, 195, 255, 0.7);
+    text-align: center;
+    letter-spacing: 0.05em;
+  }
+
+  /* 入力欄 */
+  .neon-card label {
+    display: block;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #bae6fd;
+    margin-bottom: 0.35rem;
+  }
+
+  /* テキスト入力・パスワード入力欄の通常時スタイル */
+  .neon-card .form-control,
+  .neon-card input[type="text"],
+  .neon-card input[type="password"] {
+    width: 100%;
+    background-color: rgba(7, 11, 26, 0.92);
+    color: #ffffff;
+    border: 1.5px solid rgba(56, 189, 248, 0.65);
+    border-radius: 14px;
+    padding: 0.65rem 0.9rem;
+    transition: all 0.2s ease;
+  }
+
+  /* 目のアイコンと文字が重ならないように右側を空ける */
+  .neon-card input[data-pw-target="true"] {
+    padding-right: 3.2rem;
+  }
+
+  /* 入力欄をクリック・選択したとき */
+  .neon-card .form-control:focus,
+  .neon-card input[type="text"]:focus,
+  .neon-card input[type="password"]:focus {
+    outline: none;
+    border-color: #ff4db8;
+    box-shadow:
+      0 0 0 3px rgba(255, 77, 184, 0.22),
+      0 0 16px rgba(255, 77, 184, 0.55);
+  }
+
+  /* 目のボタンを囲む枠 */
+  .pw-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  /* 後ろの濃紺になじませた濃い青の目のボタン */
+  .pw-toggle-btn {
+    position: absolute;
+    right: 8px;
+    background: #0b1633;
+    color: #7dd3fc;
+    border: 1.5px solid rgba(56, 189, 248, 0.75);
+    border-radius: 999px;
+    padding: 0.22rem 0.52rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(0, 195, 255, 0.35);
+    transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .pw-toggle-btn:hover {
+    background: #132554;
+    color: #ff79cb;
+    border-color: #ff4db8;
+    transform: scale(1.06);
+  }
+
+  .pw-toggle-btn svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+  }
+
+  /* flashメッセージ（ログイン失敗・ログアウト完了など） */
+  .neon-alert {
+    background: rgba(255, 62, 165, 0.16);
+    border: 1px solid rgba(255, 77, 184, 0.75);
+    color: #ffd1ec;
+    border-radius: 14px;
+    padding: 0.65rem 0.9rem;
+    font-size: 0.9rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 0 14px rgba(255, 62, 165, 0.3);
+  }
+
+  /* 送信ボタン */
+  .neon-btn,
+  .neon-card input[type="submit"],
+  .neon-card button[type="submit"] {
+    width: 100%;
+    border: none;
+    border-radius: 999px;
+    padding: 0.8rem 1.2rem;
+    font-weight: 800;
+    font-size: 1.1rem;
+    color: #ffffff;
+    background: linear-gradient(90deg, #ff3ea5 0%, #00c3ff 100%);
+    text-shadow: 0 1px 4px rgba(7, 11, 26, 0.45);
+    box-shadow:
+      0 0 18px rgba(255, 62, 165, 0.65),
+      0 0 28px rgba(0, 195, 255, 0.6);
+    transition: transform 0.15s ease, box-shadow 0.2s ease;
+    cursor: pointer;
+  }
+
+  /* ボタンにカーソルを乗せたとき */
+  .neon-btn:hover,
+  .neon-card input[type="submit"]:hover,
+  .neon-card button[type="submit"]:hover {
+    transform: translateY(-1.5px) scale(1.01);
+    box-shadow:
+      0 0 24px rgba(255, 62, 165, 0.9),
+      0 0 36px rgba(0, 195, 255, 0.85);
+  }
+
+  /* ゲスト用：ログインなしでガチャだけ試すボタン */
+  .guest-gacha-box {
+    margin-top: 1.2rem;
+    padding-top: 1.15rem;
+    border-top: 1px dashed rgba(56, 189, 248, 0.35);
+    text-align: center;
+  }
+
+  .guest-gacha-btn {
+    display: inline-block;
+    width: 100%;
+    padding: 0.68rem 1rem;
+    border-radius: 999px;
+    background: rgba(12, 22, 52, 0.88);
+    color: #7dd3fc;
+    border: 1.5px solid rgba(56, 189, 248, 0.85);
+    font-weight: 700;
+    font-size: 0.95rem;
+    text-decoration: none;
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.3);
+    transition: transform 0.15s ease, border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .guest-gacha-btn:hover {
+    color: #ffffff;
+    border-color: #ff4db8;
+    background: rgba(255, 62, 165, 0.16);
+    transform: translateY(-1px);
+    box-shadow: 0 0 18px rgba(255, 62, 165, 0.45);
+  }
+
+  .guest-gacha-note {
+    margin: 0.45rem 0 0;
+    font-size: 0.78rem;
+    color: #bae6fd;
+    opacity: 0.9;
+  }
+
+  /* 下の新規登録 */
+  .neon-footer-text {
+    margin-top: 1.35rem;
+    margin-bottom: 0;
+    text-align: center;
+    font-size: 0.85rem;
+    color: #dbeafe;
+    line-height: 1.5;
+  }
+
+  /* 「こちら」リンク */
+  .neon-link {
+    color: #ff66c4;
+    font-weight: 800;
+    text-decoration: none;
+    text-shadow: 0 0 10px rgba(255, 62, 165, 0.75);
+    border-bottom: 1px dashed rgba(255, 62, 165, 0.5);
+  }
+
+  .neon-link:hover {
+    color: #38bdf8;
+    text-shadow: 0 0 12px rgba(56, 189, 248, 0.95);
+    border-bottom-color: rgba(56, 189, 248, 0.7);
+    text-decoration: none;
+  }
+</style>
+
+<!-- 外枠：背景画像と中央配置 -->
+<div class="neon-login-wrapper">
+  <!-- 内枠 -->
+  <div class="neon-card">
+    <div style="text-align: center;">
+      <span class="neon-badge">✦ LIVE STAGE LOGIN ✦</span>
+    </div>
+    <h1 class="neon-title">ログイン</h1>
+
+    <!-- WTFormsを読み込み -->
+    {% from "_formhelpers.html" import render_field %}
+    <form method="POST" action="{{ url_for('auth.login') }}" novalidate>
+        {{ form.hidden_tag() }} <!-- CSRF対策の隠しフィールド -->
+        {{ render_field(form.username, class="form-control") }} <!-- ユーザー名入力欄 -->
+        {{ render_field(form.password, class="form-control") }} <!-- パスワード入力欄 -->
+        <br>
+
+        <!-- ▼▼▼▼▼ flashメッセージ（エラーや案内を表示） ▼▼▼▼▼ -->
+        {% for message in get_flashed_messages() %}
+        <div class="neon-alert">
+            {{ message }}
+        </div>
+        {% endfor %}
+        <!-- ▲▲▲▲▲ flashメッセージ ▲▲▲▲▲ -->
+
+        <!-- ログイン送信ボタン -->
+        {{ form.submit(class="neon-btn") }}
+    </form>
+
+    <!-- ゲスト用：ログインなしで席運ガチャだけ試すボタン -->
+    <div class="guest-gacha-box">
+      <a href="{{ url_for('live_simu.gacha_page') }}" class="guest-gacha-btn">
+        🎟️ ログインなしで席運ガチャを試す
+      </a>
+      <p class="guest-gacha-note">ゲストはガチャのみ体験できます</p>
+    </div>
+
+    <!-- 新規登録ページ（auth.register）への案内 -->
+    <p class="neon-footer-text">
+        アカウントをお持ちでない場合は、<br>
+        <a href="{{ url_for('auth.register') }}" class="neon-link">こちら</a>
+        から登録してください。
+    </p>
+  </div>
+</div>
+
+<script>
+  // パスワード欄の横に「目 / 斜線入りの目」ボタンを追加する
+  document.addEventListener("DOMContentLoaded", function () {
+    const pwInput = document.querySelector('input[type="password"], input[name="password"]');
+    if (!pwInput || !pwInput.parentNode) return;
+
+    pwInput.dataset.pwTarget = "true";
+
+    const wrap = document.createElement("div");
+    wrap.className = "pw-wrap";
+    pwInput.parentNode.insertBefore(wrap, pwInput);
+    wrap.appendChild(pwInput);
+
+    // 通常の目アイコン
+    const eyeOpenSvg = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
+        <circle cx="12" cy="12" r="3"></circle>
+      </svg>
+    `;
+
+    // 斜線入りの目アイコン
+    const eyeSlashSvg = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path>
+        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path>
+        <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path>
+        <line x1="1" y1="1" x2="23" y2="23"></line>
+      </svg>
+    `;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pw-toggle-btn";
+    btn.innerHTML = eyeSlashSvg;
+
+    btn.addEventListener("click", function () {
+      const isHidden = pwInput.type === "password";
+      pwInput.type = isHidden ? "text" : "password";
+      btn.innerHTML = isHidden ? eyeOpenSvg : eyeSlashSvg;
+    });
+
+    wrap.appendChild(btn);
+  });
+</script>
+{% endblock %}

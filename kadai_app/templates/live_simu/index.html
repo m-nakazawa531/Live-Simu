@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8"> <!-- 文字化け防止 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1"> <!-- スマホ表示対応 -->
+  <title>ライブ運営シミュレーター</title>
+
+  <style>
+    /* 外側の余白と横スクロールをなくす */
+    *{ box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      font-family: sans-serif;
+      line-height: 1.6;
+      color: #f0f9ff;
+    }
+
+    /* 画面全体の背景*/
+    .neon-stage-wrapper {
+      min-height: 100vh;
+      width: 100%;
+      padding: 1.75rem 1.25rem 5.5rem;
+      background:
+        linear-gradient(rgba(7, 11, 26, 0.72), rgba(7, 11, 26, 0.78)),
+        url("{{ url_for('static', filename='images/素材.png') }}") no-repeat center center;
+      background-size: cover;
+      background-attachment: fixed;
+    }
+
+    /* 中身の最大幅をそろえる枠 */
+    .neon-container {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+
+    /* 右上のログアウト */
+    .top-bar {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 0.75rem;
+    }
+
+    /* ページ上部の表示 */
+    .neon-badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.15);
+      border: 1.5px solid rgba(56, 189, 248, 0.85);
+      border-radius: 999px;
+      padding: 0.25rem 0.95rem;
+      margin-bottom: 0.5rem;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.45);
+    }
+
+    /* ページ見出し */
+    .neon-title {
+      margin: 0 0 0.45rem;
+      font-size: 1.9rem;
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow:
+        0 0 8px rgba(255, 62, 165, 0.95),
+        0 0 24px rgba(0, 195, 255, 0.7);
+      letter-spacing: 0.04em;
+    }
+
+    .page-subtitle {
+      margin: 0 0 1.4rem;
+      max-width: 620px;
+      font-size: 0.96rem;
+      color: #bae6fd;
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+    }
+
+    /* お知らせメッセージ */
+    .flash {
+      background: rgba(255, 62, 165, 0.18);
+      border: 1.5px solid rgba(255, 77, 184, 0.85);
+      color: #ffd6ef;
+      padding: 0.9rem 1rem;
+      border-radius: 16px;
+      margin-bottom: 1.2rem;
+      font-weight: bold;
+      box-shadow: 0 0 16px rgba(255, 62, 165, 0.35);
+      backdrop-filter: blur(8px);
+    }
+
+    /* 所持金・注目度・選択中の会場の横並び */
+    .status {
+      display: flex;
+      gap: 1.2rem 2rem;
+      background: rgba(12, 18, 40, 0.84);
+      border: 2px solid rgba(56, 189, 248, 0.85);
+      padding: 1rem 1.25rem;
+      border-radius: 20px;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+      box-shadow:
+        0 0 20px rgba(0, 195, 255, 0.35),
+        0 0 34px rgba(255, 62, 165, 0.25);
+      backdrop-filter: blur(10px);
+    }
+    .status strong { color: #7dd3fc; }
+
+    /* ＋ネオン枠のカード */
+    .card {
+      background: rgba(12, 18, 40, 0.82);
+      border: 2px solid rgba(56, 189, 248, 0.78);
+      border-radius: 24px;
+      padding: 1.4rem 1.5rem;
+      margin-bottom: 1.5rem;
+      box-shadow:
+        0 0 22px rgba(0, 195, 255, 0.35),
+        0 0 38px rgba(255, 62, 165, 0.25),
+        inset 0 0 16px rgba(0, 195, 255, 0.12);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .card h2 {
+      margin-top: 0;
+      margin-bottom: 0.9rem;
+      font-size: 1.25rem;
+      color: #ffffff;
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+    }
+    .card h3 {
+      color: #ff79cb;
+      text-shadow: 0 0 10px rgba(255, 62, 165, 0.55);
+    }
+
+    /* 会場の大きさごとの区切り */
+    .category-block {
+      margin-top: 1.1rem;
+      padding-top: 0.9rem;
+      border-top: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .category-block:first-of-type {
+      margin-top: 0.4rem;
+      padding-top: 0;
+      border-top: none;
+    }
+    .category-title {
+      margin: 0 0 0.7rem;
+      font-size: 1.04rem;
+      color: #7dd3fc;
+      text-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+    }
+
+    /* 会場カードを横に並べる */
+    .venue-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 1rem;
+    }
+
+    /* 会場カードと選択中のスタイル */
+    .venue-card {
+      display: flex;
+      flex-direction: column;
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+      border-radius: 18px;
+      padding: 0.9rem;
+      background: rgba(7, 11, 26, 0.86);
+      overflow: hidden;
+      transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .venue-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(255, 77, 184, 0.8);
+    }
+    .venue-card.active {
+      border-color: #ff4db8;
+      background: rgba(24, 18, 52, 0.92);
+      box-shadow:
+        0 0 18px rgba(255, 62, 165, 0.55),
+        0 0 24px rgba(0, 195, 255, 0.35);
+    }
+
+    /* 会場写真と未設定時の枠 */
+    .venue-thumb {
+      width: 100%;
+      height: 145px;
+      object-fit: cover;
+      border-radius: 12px;
+      margin-bottom: 0.65rem;
+      background: #111827;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .venue-thumb-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 145px;
+      border-radius: 12px;
+      margin-bottom: 0.65rem;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px dashed rgba(56, 189, 248, 0.5);
+      color: #bae6fd;
+      font-size: 0.85rem;
+    }
+    .venue-name {
+      font-weight: bold;
+      font-size: 1.02rem;
+      color: #ffffff;
+    }
+    .venue-meta {
+      font-size: 0.86rem;
+      color: #bae6fd;
+      margin: 0.3rem 0 0.8rem;
+    }
+    .venue-action { margin-top: auto; }
+
+    /* 入力欄とボタン */
+    .field { margin-bottom: 0.9rem; }
+    label {
+      display: block;
+      font-weight: bold;
+      margin-bottom: 0.3rem;
+      color: #bae6fd;
+      font-size: 0.9rem;
+    }
+    input, select {
+      padding: 0.5rem 0.75rem;
+      border-radius: 12px;
+      border: 1.5px solid rgba(56, 189, 248, 0.65);
+      background-color: rgba(7, 11, 26, 0.92);
+      color: #ffffff;
+      font-size: 0.95rem;
+      max-width: 100%;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: #ff4db8;
+      box-shadow:
+        0 0 0 3px rgba(255, 77, 184, 0.22),
+        0 0 14px rgba(255, 77, 184, 0.5);
+    }
+
+    /* アーティスト・ツアー・ステージ演出の公演設定枠 */
+    .show-setup-box {
+      margin: 1rem 0;
+      padding: 1.15rem 1.3rem;
+      border-radius: 16px;
+      border: 1.5px solid rgba(255, 77, 184, 0.55);
+      background: linear-gradient(135deg, rgba(24, 16, 48, 0.88), rgba(12, 20, 44, 0.88));
+      box-shadow:
+        0 0 18px rgba(255, 62, 165, 0.18),
+        inset 0 0 14px rgba(0, 195, 255, 0.08);
+    }
+
+    .show-setup-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.9rem;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      color: #ff85cf;
+    }
+
+    .show-tag-pill {
+      padding: 0.18rem 0.65rem;
+      border-radius: 999px;
+      background: rgba(255, 62, 165, 0.16);
+      border: 1px solid rgba(255, 133, 207, 0.45);
+      color: #ffe4f4;
+      font-size: 0.74rem;
+    }
+
+    .show-fields-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.9rem;
+    }
+
+    .show-setup-box .field {
+      margin-bottom: 0;
+    }
+
+    .show-setup-box input[type="text"],
+    .show-setup-box select {
+      width: 100%;
+    }
+
+    .show-setup-box .field > label::before {
+      content: "✦ ";
+      color: #ff79cb;
+    }
+
+    /* 追加ステージ演出（外周・フライング・リフター） */
+    .gimmick-section {
+      margin-top: 1rem;
+      padding-top: 0.9rem;
+      border-top: 1px dashed rgba(255, 133, 207, 0.35);
+    }
+
+    .gimmick-title {
+      margin: 0 0 0.55rem;
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: #fbcfe8;
+    }
+
+    .gimmick-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.6rem;
+    }
+
+    .gimmick-chip {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.65rem 0.75rem;
+      border-radius: 14px;
+      border: 1.5px solid rgba(56, 189, 248, 0.4);
+      background: rgba(7, 11, 26, 0.85);
+      cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+
+    .gimmick-chip:has(input:checked) {
+      border-color: #ff4db8;
+      background: rgba(255, 62, 165, 0.16);
+      box-shadow: 0 0 14px rgba(255, 62, 165, 0.35);
+    }
+
+    .gimmick-chip input[type="checkbox"] {
+      margin-top: 0.2rem;
+      accent-color: #ff3ea5;
+      width: auto;
+    }
+
+    .gimmick-name {
+      display: block;
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .gimmick-meta {
+      display: block;
+      font-size: 0.75rem;
+      color: #bae6fd;
+    }
+
+    .gimmick-notes-box {
+      margin-top: 0.8rem;
+      padding: 0.7rem 0.9rem;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 133, 207, 0.35);
+      font-size: 0.83rem;
+      color: #fce7f3;
+    }
+
+    .gimmick-notes-box p {
+      margin: 0.2rem 0;
+    }
+
+    /* チケット設定枠 */
+    .ticket-sales-box {
+      position: relative;
+      margin: 1.1rem 0 1.25rem;
+      padding: 1.15rem 1.3rem;
+      border-radius: 16px;
+      border: 1.5px dashed rgba(56, 189, 248, 0.65);
+      background: linear-gradient(135deg, rgba(10, 16, 36, 0.94), rgba(28, 22, 58, 0.86));
+      box-shadow:
+        0 0 18px rgba(0, 195, 255, 0.2),
+        inset 0 0 14px rgba(255, 62, 165, 0.08);
+    }
+
+    .ticket-sales-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.9rem;
+      font-size: 0.8rem;
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      color: #38bdf8;
+    }
+
+    .ticket-cap-pill {
+      padding: 0.22rem 0.7rem;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.48);
+      color: #e0f2fe;
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ticket-fields-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.95rem;
+    }
+
+    .ticket-fields-grid input {
+      width: 100%;
+    }
+
+    /* プリセットボタン */
+    .ticket-presets-group {
+      margin-top: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .ticket-presets-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .ticket-presets-label {
+      font-size: 0.76rem;
+      color: #94a3b8;
+      font-weight: 700;
+      min-width: 2.4rem;
+    }
+
+    button.ticket-preset-btn {
+      padding: 0.3rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 77, 184, 0.55);
+      background: rgba(255, 62, 165, 0.14);
+      color: #ffd6ef;
+      font-size: 0.78rem;
+      font-weight: 700;
+      box-shadow: 0 0 10px rgba(255, 62, 165, 0.22);
+    }
+
+    button.ticket-preset-btn:hover {
+      background: rgba(255, 62, 165, 0.32);
+      box-shadow: 0 0 14px rgba(255, 62, 165, 0.55);
+    }
+
+    /* キャパ販売率ゲージ & SOLD OUT */
+    .cap-gauge-wrap {
+      margin-top: 0.95rem;
+      padding-top: 0.8rem;
+      border-top: 1px solid rgba(56, 189, 248, 0.25);
+    }
+
+    .cap-gauge-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.45rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #e0f2fe;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .soldout-badge {
+      display: none;
+      padding: 0.15rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: #ffffff;
+      background: linear-gradient(90deg, #ff3ea5, #f43f5e);
+      box-shadow: 0 0 14px rgba(255, 62, 165, 0.85);
+    }
+
+    .soldout-badge.is-soldout {
+      display: inline-block;
+    }
+
+    .cap-gauge-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(7, 11, 26, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      overflow: hidden;
+    }
+
+    .cap-gauge-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #00c3ff, #a855f7, #ff3ea5);
+      transition: width 0.2s ease;
+    }
+
+    /* ネオンボタン */
+    button,
+    input[type="submit"],
+    button[type="submit"] {
+      padding: 0.6rem 1.15rem;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(90deg, #ff3ea5 0%, #00c3ff 100%);
+      color: #ffffff;
+      font-weight: 800;
+      cursor: pointer;
+      text-shadow: 0 1px 4px rgba(7, 11, 26, 0.45);
+      box-shadow:
+        0 0 14px rgba(255, 62, 165, 0.55),
+        0 0 22px rgba(0, 195, 255, 0.5);
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+    }
+    button:hover,
+    input[type="submit"]:hover,
+    button[type="submit"]:hover {
+      transform: translateY(-1.5px);
+      box-shadow:
+        0 0 20px rgba(255, 62, 165, 0.85),
+        0 0 30px rgba(0, 195, 255, 0.8);
+    }
+
+    /* 履歴リスト */
+    ul {
+      margin: 0;
+      padding-left: 1.3rem;
+      color: #e0f2fe;
+    }
+    li { margin-bottom: 0.35rem; }
+
+    /* 右下に浮かぶ席運試しボタン */
+    .gacha-fab {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: linear-gradient(90deg, #ff3ea5 0%, #00c3ff 100%);
+      color: #ffffff;
+      text-decoration: none;
+      padding: 0.8rem 1.2rem;
+      border-radius: 999px;
+      font-weight: 800;
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      box-shadow:
+        0 0 18px rgba(255, 62, 165, 0.75),
+        0 0 28px rgba(0, 195, 255, 0.65);
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+      z-index: 20;
+    }
+    .gacha-fab:hover {
+      transform: translateY(-2px) scale(1.03);
+      box-shadow:
+        0 0 24px rgba(255, 62, 165, 0.95),
+        0 0 36px rgba(0, 195, 255, 0.85);
+    }
+    .history-box {
+     width: 100%;
+     box-sizing: border-box;
+     padding: 1.25rem;
+     border-radius: 16px;
+    }
+
+   .history-list {
+      max-height: 360px;
+      overflow-y: auto;
+      padding-right: 0.25rem;
+    }
+    .history-header-row {
+     display: flex;
+     justify-content: space-between;
+     align-items: center;
+     flex-wrap: wrap;
+     gap: 0.6rem;
+     margin-bottom: 0.85rem;
+    }
+
+    .history-header-row h2 {
+     margin: 0;
+    }
+
+    .history-item.is-collapsed {
+     display: none;
+    }
+
+    button.history-toggle-btn {
+     padding: 0.35rem 0.9rem;
+     font-size: 0.8rem;
+     border-radius: 999px;
+    }
+    /* ライブ開催履歴と席運試し履歴を2つに分けて並べる */
+    .history-split-grid {
+      width: 100%;
+      max-width: 1200px; 
+      margin: 0 auto 1.5rem;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .history-split-grid .card {
+      width: 100%;
+      max-width: 100%;
+      margin-bottom: 0;
+      box-sizing: border-box;
+    }
+
+    #liveHistoryList,
+    #gachaHistoryList {
+      max-height: 280px;
+      overflow-y: auto;
+      margin: 0;
+      padding-left: 1.2rem;
+      padding-right: 0.35rem;
+    }
+    /* シミュレーション結果 */
+    .sim-result-card {
+      margin-top: 1.2rem;
+      padding: 1.2rem 1.3rem;
+      border-radius: 18px;
+      border: 1.5px solid rgba(255, 121, 203, 0.65);
+      background: linear-gradient(145deg, rgba(22, 16, 46, 0.92), rgba(10, 18, 42, 0.92));
+      box-shadow:
+        0 0 20px rgba(255, 62, 165, 0.25),
+        inset 0 0 16px rgba(0, 195, 255, 0.1);
+    }
+
+    .sim-result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.95rem;
+    }
+
+    .sim-result-header h3 {
+      margin: 0;
+      font-size: 1.1rem;
+      color: #ff85cf;
+      text-shadow: 0 0 10px rgba(255, 62, 165, 0.6);
+    }
+
+    .sim-sub-pill {
+      padding: 0.22rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #e0f2fe;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.48);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 0.8rem;
+    }
+
+    .sim-kpi-box {
+      padding: 0.85rem 0.95rem;
+      border-radius: 15px;
+      background: rgba(7, 11, 26, 0.82);
+      border: 1.5px solid rgba(56, 189, 248, 0.38);
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .sim-kpi-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #bae6fd;
+    }
+
+    .sim-kpi-value {
+      font-size: 1.22rem;
+      font-weight: 900;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-kpi-box.is-revenue {
+      border-color: rgba(56, 189, 248, 0.65);
+    }
+    .sim-kpi-box.is-revenue .sim-kpi-value {
+      color: #7dd3fc;
+    }
+
+    .sim-kpi-box.is-cost {
+      border-color: rgba(251, 191, 36, 0.55);
+    }
+    .sim-kpi-box.is-cost .sim-kpi-value {
+      color: #fde68a;
+    }
+
+    .sim-kpi-box.is-profit-plus {
+      border-color: rgba(52, 211, 153, 0.75);
+      background: rgba(16, 185, 129, 0.12);
+    }
+    .sim-kpi-box.is-profit-plus .sim-kpi-value {
+      color: #6ee7b7;
+    }
+
+    .sim-kpi-box.is-profit-minus {
+      border-color: rgba(255, 77, 184, 0.8);
+      background: rgba(255, 62, 165, 0.14);
+    }
+    .sim-kpi-box.is-profit-minus .sim-kpi-value {
+      color: #ff85cf;
+    }
+
+    .sim-kpi-box.is-satisfaction {
+      border-color: rgba(232, 121, 249, 0.65);
+    }
+    .sim-kpi-box.is-satisfaction .sim-kpi-value {
+      color: #f5d0fe;
+    }
+    .cute-sim-result {
+  border-radius: 24px !important;
+  border: 2px solid rgba(255, 118, 200, 0.75) !important;
+  background: linear-gradient(150deg, #171e42 0%, #2b184b 100%) !important;
+  box-shadow:
+    0 0 20px rgba(255, 77, 184, 0.32),
+    0 0 34px rgba(56, 189, 248, 0.22) !important;
+  padding: 1.35rem !important;
+  color: #fff7fc !important;
+}
+
+.cute-sim-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 0.65rem !important;
+  border-bottom: 2px dashed rgba(255, 166, 224, 0.45) !important;
+  padding-bottom: 0.85rem !important;
+  margin-bottom: 1rem !important;
+}
+
+.cute-sim-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  background: linear-gradient(90deg, #ff4db8, #38bdf8);
+  padding: 0.2rem 0.75rem;
+  border-radius: 999px;
+  margin-bottom: 0.35rem;
+  box-shadow: 0 0 10px rgba(255, 77, 184, 0.45);
+}
+
+.cute-sim-pill {
+  border-radius: 999px !important;
+  background: rgba(15, 23, 52, 0.88) !important;
+  border: 1.5px solid rgba(125, 211, 252, 0.75) !important;
+  color: #e0f2fe !important;
+  font-weight: 700 !important;
+  padding: 0.35rem 0.85rem !important;
+}
+
+.cute-sim-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0.85rem !important;
+}
+
+@media (max-width: 600px) {
+  .cute-sim-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.cute-sim-box {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.3rem !important;
+  background: rgba(13, 19, 44, 0.9) !important;
+  border: 1.5px solid rgba(125, 211, 252, 0.55) !important;
+  color: #ffffff !important;
+  border-radius: 18px !important;
+  padding: 0.85rem 1rem !important;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.15s ease;
+}
+
+.cute-sim-box:hover {
+  transform: translateY(-2px);
+  border-color: #ff85d0 !important;
+  box-shadow: 0 0 14px rgba(255, 112, 200, 0.28);
+}
+.flash-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-bottom: 1.35rem;
+}
+
+.live-finished-banner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.65rem;
+  padding: 1.45rem 1.6rem;
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(255, 77, 184, 0.34), transparent 48%),
+    radial-gradient(circle at 85% 80%, rgba(56, 189, 248, 0.30), transparent 48%),
+    linear-gradient(135deg, #181f44 0%, #2d1950 55%, #19254f 100%);
+  border: 2.5px solid #ff70c8;
+  box-shadow:
+    0 0 24px rgba(255, 77, 184, 0.45),
+    0 0 38px rgba(56, 189, 248, 0.28);
+  color: #fff7fc;
+  animation: stampPopIn 0.38s cubic-bezier(0.22, 1.35, 0.45, 1);
+}
+
+
+.live-finished-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.42rem 1.35rem;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  background: linear-gradient(90deg, #ff4db8 0%, #c084fc 50%, #38bdf8 100%);
+  border: 1.5px dashed rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 0 18px rgba(255, 77, 184, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transform: rotate(-1.5deg);
+}
+
+.live-finished-text {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: 800;
+  line-height: 1.65;
+  color: #ffffff;
+  text-shadow:
+    0 0 10px rgba(255, 77, 184, 0.45),
+    0 0 18px rgba(56, 189, 248, 0.25);
+}
+@keyframes stampPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.cute-scroll-top-btn {
+  position: fixed;
+  right: 20px;
+  bottom: 96px;
+  z-index: 999;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff4db8 0%, #c084fc 55%, #38bdf8 100%);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow:
+    0 0 16px rgba(255, 77, 184, 0.55),
+    0 8px 20px rgba(8, 12, 28, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(14px) scale(0.95);
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease, box-shadow 0.2s ease;
+}
+
+.cute-scroll-top-btn.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+
+.cute-scroll-top-btn:hover {
+  transform: translateY(-3px) scale(1.06);
+  box-shadow:
+    0 0 22px rgba(255, 112, 200, 0.75),
+    0 10px 24px rgba(56, 189, 248, 0.35);
+}
+
+.cute-scroll-top-btn:active {
+  transform: translateY(0) scale(0.96);
+}
+
+@media (max-width: 600px) {
+  .cute-scroll-top-btn {
+    right: 14px;
+    bottom: 16px;
+    width: 40px;
+    height: 40px;
+    font-size: 0.92rem;
+  }
+}
+.bonus-info-box {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  clear: both;
+  position: relative;
+  z-index: 1;
+  margin: 1rem auto 1.25rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px solid #38bdf8;
+  box-shadow:
+    0 0 10px rgba(56, 189, 248, 0.45),
+    inset 0 0 8px rgba(255, 77, 184, 0.22);
+}
+
+.bonus-badge {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #ff79c6;
+  letter-spacing: 0.04em;
+  margin-right: 0.35rem;
+}
+
+.bonus-desc {
+  font-size: 0.88rem;
+  color: #e0f2fe;
+}
+
+.bonus-desc strong {
+  color: #7dd3fc;
+}
+  </style>
+</head>
+<body>
+  <div class="neon-stage-wrapper">
+    <div class="neon-container">
+      <!-- ログイン中だけ右上にログアウトボタンを表示 -->
+      {% if current_user.is_authenticated %}
+        <div class="top-bar">
+          <a
+            href="{{ url_for('auth.logout') }}"
+            style="
+              display: inline-block;
+              background: rgba(255, 62, 165, 0.16);
+              color: #ff85cf;
+              border: 1.5px solid #ff3ea5;
+              border-radius: 999px;
+              padding: 0.35rem 0.95rem;
+              font-weight: 700;
+              text-decoration: none;
+              box-shadow: 0 0 12px rgba(255, 62, 165, 0.4);
+            "
+          >
+            ログアウト
+          </a>
+        </div>
+      {% endif %}
+
+      <span class="neon-badge">✦ LIVE STAGE SIMULATOR ✦</span>
+      <h1 class="neon-title">🎤 ライブ運営シミュレーター</h1>
+      <p class="page-subtitle">
+        会場選び・チケット設定・演出プランを組み合わせて、理想のライブ開催と黒字運営を目指すシミュレーション！
+        あなたはどれだけセンスがあるかな！？
+      </p>
+      <div class="bonus-info-box">
+        <span class="bonus-badge">⏰ 毎日 12:00 ボーナス</span>
+        <span class="bonus-desc">
+          毎日所持金 <strong>+¥500,000</strong> が支給されるよ！
+        </span>
+      </div>
+
+      <!-- お知らせメッセージ -->
+      {% with messages = get_flashed_messages() %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for msg in messages %}
+              {% set is_finished = '開催完了' in msg or '完了' in msg %}
+                <div class="live-finished-banner flash" {% if is_finished %}data-live-finished="1"{% endif %}>
+                  {% if is_finished %}
+                    <div class="live-finished-stamp">✦ LIVE FINISHED! 開催完了 ✦</div>
+                  {% endif %}
+                  <p class="live-finished-text">{{ msg }}</p>
+                </div>
+              {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+<!-- 所持金・注目度・選択中の会場 -->
+      <div class="status">
+        <div><strong>所持金:</strong> ¥{{ "{:,}".format(status.money) }}</div>
+        <div><strong>注目度:</strong> {{ status.hype }} / 100</div>
+        <div><strong>選択中の会場:</strong> {{ selected_venue.name }}（{{ selected_venue.category_label }}）</div>
+      </div>
+
+      <!-- 会場を選ぶエリア -->
+      <div class="card">
+        <h2>会場を選ぶ（規模別）</h2>
+        {% for cat_key, cat_label in venue_categories.items() %}
+          <div class="category-block">
+            <h3 class="category-title">{{ cat_label }}</h3>
+            <div class="venue-grid">
+              {% for key, v in grouped_venues[cat_key] %}
+                <div class="venue-card {% if key == selected_key %}active{% endif %}">
+                  {% if v.get('image') %}
+                    <img
+                      src="{{ url_for('static', filename=v.image) }}"
+                      alt="{{ v.name }}の外観または内部写真"
+                      class="venue-thumb"
+                      onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                    >
+                    <div class="venue-thumb-placeholder" style="display: none;">{{ v.name }}（画像未配置）</div>
+                  {% else %}
+                    <div class="venue-thumb-placeholder">{{ v.name }}（画像未設定）</div>
+                  {% endif %}
+
+                  <div class="venue-name">{{ v.name }}</div>
+                  <div class="venue-meta">
+                    キャパ: {{ "{:,}".format(v.capacity) }}人 ／ 基本開催費: ¥{{ "{:,}".format(v.base_cost) }}
+                  </div>
+
+                  <form action="{{ url_for('live_simu.select_venue', venue_key=key) }}" method="post" class="venue-action">
+                    <button type="submit">{% if key == selected_key %}選択中{% else %}この会場を選ぶ{% endif %}</button>
+                  </form>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+
+      <!-- ライブの計画と売上計算 -->
+      <div class="card">
+        <h2>ライブ企画作成・収支シミュレーション</h2>
+        <form method="post">
+          {{ form.hidden_tag() }}
+
+          <!-- アーティスト名・ツアー名・会場・ステージ演出の枠 -->
+          <div class="show-setup-box">
+            <div class="show-setup-header">
+              <span>✨ SHOW &amp; STAGE DESIGN // 公演・演出設定</span>
+              <span class="show-tag-pill">STAGE PLAN</span>
+            </div>
+
+            <div class="show-fields-grid">
+              <div class="field">
+                {{ form.artist_name.label }}
+                {{ form.artist_name(size=35, placeholder="例: PRINCE ROSE") }}
+              </div>
+              <div class="field">
+                {{ form.tour_title.label }}
+                {{ form.tour_title(size=35, placeholder="例: DEAR PRINCESS TOUR") }}
+              </div>
+              <div class="field">
+                <label for="venue">会場（規模別）：</label>
+                <select name="venue" id="venue">
+                  {% for cat_key, cat_label in venue_categories.items() %}
+                    <optgroup label="{{ cat_label }}">
+                      {% for key, v in grouped_venues[cat_key] %}
+                        <option value="{{ key }}"
+                                data-capacity="{{ v.capacity }}"
+                                data-base-cost="{{ v.base_cost }}"
+                                {% if key == form.venue.data %}selected{% endif %}>
+                          {{ v.name }}（{{ "{:,}".format(v.capacity) }}人 / ¥{{ "{:,}".format(v.base_cost) }}）
+                        </option>
+                      {% endfor %}
+                    </optgroup>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="field">
+                {{ form.stage.label }}
+                {{ form.stage() }}
+              </div>
+            </div>
+
+            <!-- 追加ステージ演出（外周・フライング・リフター） -->
+            {% if stage_gimmicks %}
+              <div class="gimmick-section">
+                <div class="gimmick-title">🎪 追加ステージ演出（外周・フライング・リフターなど）</div>
+                <div class="gimmick-grid">
+                  {% for g_key, g in stage_gimmicks.items() %}
+                    <label class="gimmick-chip">
+                      <input
+                        type="checkbox"
+                        name="gimmicks"
+                        value="{{ g_key }}"
+                        {% if g_key in (selected_gimmicks or []) %}checked{% endif %}
+                      >
+                      <span>
+                        <span class="gimmick-name">{{ g.name }}</span>
+                        <span class="gimmick-meta">+¥{{ "{:,}".format(g.extra_cost) }} ／ 満足度 +{{ g.satisfaction_bonus }}%</span>
+                      </span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endif %}
+          </div>
+
+          <!-- チケット設定枠 -->
+          <div class="ticket-sales-box" id="ticketSalesBox" data-capacity="{{ selected_venue.capacity }}">
+            <div class="ticket-sales-header">
+              <span>🎟️ TICKET ALLOCATION // チケット設定</span>
+              <span class="ticket-cap-pill" id="ticketCapPill">会場キャパ: {{ "{:,}".format(selected_venue.capacity) }}人</span>
+            </div>
+
+            <div class="ticket-fields-grid">
+              <div>
+                {{ form.ticket_price.label }}
+                {{ form.ticket_price() }}
+              </div>
+              <div>
+                {{ form.sales_target.label }}
+                {{ form.sales_target() }}
+              </div>
+            </div>
+
+            <!-- 単価・枚数ボタン -->
+            <div class="ticket-presets-group">
+              <div class="ticket-presets-row">
+                <span class="ticket-presets-label">単価:</span>
+                <button type="button" class="ticket-preset-btn" onclick="applyTicketPrice(8500)">¥8,500</button>
+                <button type="button" class="ticket-preset-btn" onclick="applyTicketPrice(12000)">¥12,000</button>
+                <button type="button" class="ticket-preset-btn" onclick="applyTicketPrice(18000)">¥18,000</button>
+              </div>
+              <div class="ticket-presets-row">
+                <span class="ticket-presets-label">枚数:</span>
+                <button type="button" class="ticket-preset-btn" id="presetHalfBtn" onclick="applySalesRatio(0.5)">
+                  50%（{{ "{:,}".format((selected_venue.capacity * 0.5)|int) }}枚）
+                </button>
+                <button type="button" class="ticket-preset-btn" id="presetEightyBtn" onclick="applySalesRatio(0.8)">
+                  80%（{{ "{:,}".format((selected_venue.capacity * 0.8)|int) }}枚）
+                </button>
+                <button type="button" class="ticket-preset-btn" id="presetFullBtn" onclick="applySalesRatio(1.0)">
+                  満員 100%（{{ "{:,}".format(selected_venue.capacity) }}枚）
+                </button>
+              </div>
+            </div>
+
+            <!-- キャパに対する販売率ゲージ & SOLD OUT表示 -->
+            <div class="cap-gauge-wrap">
+              <div class="cap-gauge-top">
+                <span id="capGaugeText">キャパ占有率: 0%</span>
+                <span class="soldout-badge" id="soldoutBadge">SOLD OUT!</span>
+              </div>
+              <div class="cap-gauge-track">
+                <div class="cap-gauge-fill" id="capGaugeFill"></div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            {{ form.simulate_submit() }}
+            {{ form.run_submit() }}
+          </div>
+        </form>
+
+      {% if simulation %}
+      <div class="sim-result-card cute-sim-result" id="simResultCard">
+        <div class="sim-result-header cute-sim-header">
+          <div>
+            <span class="cute-sim-badge">✦ LIVE RESULT TICKET ✦</span>
+            <h3 id="simResultTitle">✨ 収支シミュレーション結果</h3>
+          </div>
+          <span class="sim-sub-pill cute-sim-pill" id="simSubPill">想定動員 0人（充足率 0%）</span>
+        </div>
+
+        <div class="sim-kpi-grid cute-sim-grid">
+          <div class="sim-kpi-box is-revenue cute-sim-box" id="simRevenueBox">
+          <span class="sim-kpi-label">🎟️ 予想売上</span>
+          <span class="sim-kpi-value" id="simRevenue">¥0</span>
+        </div>
+
+        <div class="sim-kpi-box is-cost cute-sim-box" id="simCostBox">
+         <span class="sim-kpi-label">🎀 予想経費</span>
+         <span class="sim-kpi-value" id="simCost">¥0</span>
+        </div>
+
+        <div class="sim-kpi-box is-profit-plus cute-sim-box" id="simProfitBox">
+         <span class="sim-kpi-label" id="simProfitLabel">💖 予想利益（黒字）</span>
+         <span class="sim-kpi-value" id="simProfit">¥0</span>
+        </div>
+
+        <div class="sim-kpi-box is-satisfaction cute-sim-box" id="simSatisfactionBox">
+         <span class="sim-kpi-label">🌟 予想満足度</span>
+         <span class="sim-kpi-value" id="simSatisfaction">0%</span>
+       </div>
+      </div>
+    </div>
+    
+      
+
+            {% if simulation.gimmicks %}
+              <p style="font-size: 0.86rem; color: #fbcfe8; margin: 0.9rem 0 0;">
+                <strong>選択中の追加演出:</strong>
+                {% for g in simulation.gimmicks %}
+                  {{ g.name }}{% if not loop.last %}、{% endif %}
+                {% endfor %}
+                （追加費用: ¥{{ "{:,}".format(simulation.gimmick_cost) }}）
+              </p>
+            {% endif %}
+
+            {% if simulation.gimmick_notes %}
+              <div class="gimmick-notes-box">
+                {% for note in simulation.gimmick_notes %}
+                  <p>{{ note }}</p>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- 過去のライブ開催記録＆席運試し記録を分けて表示 -->
+      {% if live_histories or gacha_histories %}
+        <div class="history-split-grid">
+          <!-- ライブ開催履歴 -->
+          <div class="card">
+            <div class="history-header-row">
+              <h2>🎤 ライブ開催履歴（{{ live_histories|length }}件）</h2>
+              {% if live_histories|length > 10 %}
+                <button
+                  type="button"
+                  class="history-toggle-btn"
+                  data-target="liveHistoryList"
+                  data-total="{{ live_histories|length }}"
+                  onclick="toggleHistorySection(this)"
+                >
+                  すべて見る（+{{ live_histories|length - 10 }}件）
+                </button>
+              {% endif %}
+            </div>
+
+            {% if live_histories %}
+              <ul id="liveHistoryList">
+                {% for h in live_histories %}
+                  <li class="history-item {% if loop.index > 10 %}is-collapsed{% endif %}">
+                    <strong>{{ h.venue_name }}</strong> — {{ h.show_label }}
+                    （利益 ¥{{ "{:+,}".format(h.profit) }} / 満足度 {{ h.satisfaction }}%）
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p style="color: #bae6fd; margin: 0;">まだライブ開催の履歴はありません。</p>
+            {% endif %}
+          </div>
+
+          <!-- 席運試し履歴 -->
+          <div class="card">
+            <div class="history-header-row">
+              <h2>🎟️ 席運試し履歴（{{ gacha_histories|length }}件）</h2>
+              {% if gacha_histories|length > 10 %}
+                <button
+                  type="button"
+                  class="history-toggle-btn"
+                  data-target="gachaHistoryList"
+                  data-total="{{ gacha_histories|length }}"
+                  onclick="toggleHistorySection(this)"
+                >
+                  すべて見る（+{{ gacha_histories|length - 10 }}件）
+                </button>
+              {% endif %}
+            </div>
+
+            {% if gacha_histories %}
+              <ul id="gachaHistoryList">
+                {% for h in gacha_histories %}
+                  <li class="history-item {% if loop.index > 10 %}is-collapsed{% endif %}">
+                    <strong>{{ h.venue_name }}</strong> — {{ h.seat_grade }}
+                    （注目度 {{ "%+d"|format(h.hype_delta) }}）
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p style="color: #bae6fd; margin: 0;">まだ席運試しの履歴はありません。</p>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+
+      <!-- 席運試しページへ移動 -->
+      <a class="gacha-fab" href="{{ url_for('live_simu.gacha_page') }}">🎟️ 席運試し</a>
+
+      <button type="button" id="scrollTopBtn" class="cute-scroll-top-btn" aria-label="ページ上部へ戻る">
+        ↑
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      function parseNumber(val) {
+        if (val === undefined || val === null) return 0;
+        const cleaned = String(val).replace(/[^0-9.-]/g, "");
+        const num = Number(cleaned);
+        return Number.isFinite(num) ? num : 0;
+      }
+
+      function initSimulationUI() {
+        const venueSelect = document.getElementById("venue");
+        const salesBox = document.getElementById("ticketSalesBox");
+        const capPill = document.getElementById("ticketCapPill");
+        const targetInput = document.querySelector('input[name="sales_target"], #sales_target');
+        const priceInput = document.querySelector('input[name="ticket_price"], #ticket_price');
+        const gimmickCheckboxes = document.querySelectorAll('input[type="checkbox"].gimmick-checkbox');
+        const gaugeText = document.getElementById("capGaugeText");
+        const gaugeFill = document.getElementById("capGaugeFill");
+        const soldoutBadge = document.getElementById("soldoutBadge");
+        const presetHalfBtn = document.getElementById("presetHalfBtn");
+        const presetEightyBtn = document.getElementById("presetEightyBtn");
+        const presetFullBtn = document.getElementById("presetFullBtn");
+
+        function getCurrentCapacity() {
+          if (venueSelect && venueSelect.selectedOptions.length > 0) {
+            const optCap = parseNumber(venueSelect.selectedOptions[0].dataset.capacity);
+            if (optCap > 0) return optCap;
+          }
+          return Math.max(1, parseNumber(salesBox?.dataset.capacity) || 1);
+        }
+
+        function getCurrentBaseCost() {
+          if (venueSelect && venueSelect.selectedOptions.length > 0) {
+            const opt = venueSelect.selectedOptions[0];
+            return Math.max(0, parseNumber(opt.dataset.baseCost));
+          }
+          return 0;
+        }
+
+        function updateLiveSimulation() {
+          const cap = getCurrentCapacity();
+          const qty = Math.max(0, parseNumber(targetInput?.value));
+          const price = Math.max(0, parseNumber(priceInput?.value));
+          const baseCost = getCurrentBaseCost();
+
+          let gimmickCost = 0;
+          let satisfactionBonus = 0;
+          gimmickCheckboxes.forEach(function (cb) {
+            if (cb.checked) {
+              gimmickCost += Math.max(0, parseNumber(cb.dataset.cost));
+              satisfactionBonus += parseNumber(cb.dataset.satisfaction);
+            }
+          });
+
+          const revenue = qty * price;
+          const cost = baseCost + gimmickCost;
+          const profit = revenue - cost;
+          const fillRate = cap > 0 ? Math.min(100, Math.round((qty / cap) * 100)) : 0;
+          const satisfaction = Math.min(100, Math.max(0, 65 + Math.round(fillRate * 0.25) + satisfactionBonus));
+
+          const titleEl = document.getElementById("simResultTitle");
+          const revEl = document.getElementById("simRevenue");
+          const costEl = document.getElementById("simCost");
+          const profitEl = document.getElementById("simProfit");
+          const profitBox = document.getElementById("simProfitBox");
+          const profitLabel = document.getElementById("simProfitLabel");
+          const satEl = document.getElementById("simSatisfaction");
+          const subPill = document.getElementById("simSubPill");
+
+          if (titleEl && venueSelect && venueSelect.selectedOptions.length > 0) {
+            const venueName = venueSelect.selectedOptions[0].textContent.trim();
+            if (venueName) {
+              titleEl.textContent = "✨ 収支シミュレーション結果（" + venueName + "）";
+            }
+          }
+
+          if (revEl) revEl.textContent = "¥" + revenue.toLocaleString();
+          if (costEl) costEl.textContent = "¥" + cost.toLocaleString();
+          if (satEl) satEl.textContent = satisfaction + "%";
+          if (subPill) {
+            subPill.textContent = "想定動員 " + qty.toLocaleString() + "人（充足率 " + fillRate + "%）";
+          }
+
+          if (profitEl) {
+            profitEl.textContent = (profit >= 0 ? "+" : "-") + "¥" + Math.abs(profit).toLocaleString();
+          }
+          if (profitBox && profitLabel) {
+            if (profit >= 0) {
+              profitBox.classList.remove("is-profit-minus");
+              profitBox.classList.add("is-profit-plus");
+              profitLabel.textContent = "💖 予想利益（黒字）";
+            } else {
+              profitBox.classList.remove("is-profit-plus");
+              profitBox.classList.add("is-profit-minus");
+              profitLabel.textContent = "💦 予想利益（赤字）";
+            }
+          }
+        }
+
+        function updateCapGauge() {
+          if (targetInput && gaugeText && gaugeFill) {
+            const cap = getCurrentCapacity();
+            const qty = Math.max(0, parseNumber(targetInput.value));
+            const ratio = Math.min(100, Math.round((qty / cap) * 100));
+            gaugeText.textContent = `キャパ占有率: ${ratio}%（${qty.toLocaleString()} / ${cap.toLocaleString()}枚）`;
+            gaugeFill.style.width = `${ratio}%`;
+            if (soldoutBadge) {
+              soldoutBadge.classList.toggle("is-soldout", qty >= cap && cap > 0);
+            }
+          }
+          updateLiveSimulation();
+        }
+
+        function updateVenueCapacityUI() {
+          const cap = getCurrentCapacity();
+          if (capPill) capPill.textContent = `会場キャパ: ${cap.toLocaleString()}人`;
+          if (presetHalfBtn) presetHalfBtn.textContent = `50%（${Math.floor(cap * 0.5).toLocaleString()}枚）`;
+          if (presetEightyBtn) presetEightyBtn.textContent = `80%（${Math.floor(cap * 0.8).toLocaleString()}枚）`;
+          if (presetFullBtn) presetFullBtn.textContent = `満員 100%（${cap.toLocaleString()}枚）`;
+          updateCapGauge();
+        }
+
+        window.applyTicketPrice = function (price) {
+          if (!priceInput) return;
+          priceInput.value = price;
+          priceInput.dispatchEvent(new Event("input", { bubbles: true }));
+          priceInput.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+
+        window.applySalesRatio = function (ratio) {
+          if (!targetInput) return;
+          const cap = getCurrentCapacity();
+          targetInput.value = Math.floor(cap * ratio);
+          targetInput.dispatchEvent(new Event("input", { bubbles: true }));
+          targetInput.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+
+        if (venueSelect) {
+          venueSelect.addEventListener("change", updateVenueCapacityUI);
+        }
+        if (targetInput) {
+          targetInput.addEventListener("input", updateCapGauge);
+          targetInput.addEventListener("change", updateCapGauge);
+        }
+        if (priceInput) {
+          priceInput.addEventListener("input", updateLiveSimulation);
+          priceInput.addEventListener("change", updateLiveSimulation);
+        }
+        gimmickCheckboxes.forEach(function (cb) {
+          cb.addEventListener("change", updateLiveSimulation);
+        });
+
+        updateVenueCapacityUI();
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initSimulationUI);
+      } else {
+        initSimulationUI();
+      }
+
+      const expandedMap = {};
+      window.toggleHistorySection = function (btn) {
+        if (!btn) return;
+        const listId = btn.dataset.target;
+        const listEl = document.getElementById(listId);
+        if (!listEl) return;
+
+        const nextState = !expandedMap[listId];
+        expandedMap[listId] = nextState;
+
+        const items = listEl.querySelectorAll(".history-item");
+        items.forEach(function (item, idx) {
+          if (idx >= 10) {
+            item.classList.toggle("is-collapsed", !nextState);
+          }
+        });
+
+        const total = Number(btn.dataset.total || items.length || 0);
+        const hiddenCount = Math.max(0, total - 10);
+        btn.textContent = nextState
+          ? "閉じる"
+          : `すべて見る（+${hiddenCount}件）`;
+      };
+      const scrollTopBtn = document.getElementById("scrollTopBtn");
+if (scrollTopBtn) {
+  function toggleScrollTopBtn() {
+    const scrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop;
+    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+    const nearBottom = docHeight > 0 && scrollY >= docHeight - 160;
+
+    if (scrollY > 300 || nearBottom) {
+      scrollTopBtn.classList.add("is-visible");
+    } else {
+      scrollTopBtn.classList.remove("is-visible");
+    }
+  }
+
+  window.addEventListener("scroll", toggleScrollTopBtn, { passive: true });
+  toggleScrollTopBtn();
+
+  scrollTopBtn.addEventListener("click", function () {
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth"
+    });
+  });
+}
+    })();
+  </script>
+</body>
+</html>
